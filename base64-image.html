@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>Base64 图片预览</title>
+	<style>
+		:root {
+			--bg: #f3f5f9;
+			--panel: #ffffff;
+			--border: #d8deea;
+			--text: #1f2a44;
+			--muted: #5b6785;
+			--accent: #0f766e;
+			--accent-soft: #d8f3ef;
+		}
+
+		* {
+			box-sizing: border-box;
+		}
+
+		body {
+			margin: 0;
+			min-height: 100vh;
+			font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+			color: var(--text);
+			background:
+				radial-gradient(circle at 20% 10%, #e5edf9 0%, rgba(229, 237, 249, 0) 45%),
+				radial-gradient(circle at 80% 90%, #e9f6f0 0%, rgba(233, 246, 240, 0) 45%),
+				var(--bg);
+			padding: 24px;
+		}
+
+		.layout {
+			display: flex;
+			gap: 16px;
+			min-height: calc(100vh - 48px);
+		}
+
+		.panel {
+			background: var(--panel);
+			border: 1px solid var(--border);
+			border-radius: 14px;
+			box-shadow: 0 8px 24px rgba(31, 42, 68, 0.06);
+			padding: 16px;
+			display: flex;
+			flex-direction: column;
+			overflow: hidden;
+		}
+
+		.left {
+			flex: 1;
+			min-width: 320px;
+		}
+
+		.right {
+			flex: 1;
+			min-width: 320px;
+			align-items: center;
+			justify-content: center;
+		}
+
+		h1 {
+			font-size: 18px;
+			margin: 0 0 10px;
+		}
+
+		.hint {
+			margin: 0 0 12px;
+			color: var(--muted);
+			font-size: 13px;
+			line-height: 1.5;
+		}
+
+		.editor {
+			flex: 1;
+			border: 1px solid var(--border);
+			border-radius: 10px;
+			padding: 12px;
+			outline: none;
+			overflow: auto;
+			font-size: 13px;
+			line-height: 1.5;
+			background: #fcfdff;
+			white-space: pre-wrap;
+			word-break: break-all;
+		}
+
+		.editor:focus {
+			border-color: var(--accent);
+			box-shadow: 0 0 0 4px var(--accent-soft);
+		}
+
+		.status {
+			margin-top: 10px;
+			font-size: 13px;
+			min-height: 20px;
+			color: var(--muted);
+		}
+
+		.status.error {
+			color: #b91c1c;
+		}
+
+		.preview-wrap {
+			width: 100%;
+			height: 100%;
+			min-height: 320px;
+			border: 1px dashed var(--border);
+			border-radius: 12px;
+			display: grid;
+			place-items: center;
+			background: repeating-conic-gradient(#f5f7fb 0% 25%, #eef2f9 0% 50%) 50% / 22px 22px;
+			overflow: hidden;
+			position: relative;
+		}
+
+		#preview {
+			max-width: 100%;
+			max-height: 100%;
+			object-fit: contain;
+			display: none;
+		}
+
+		.empty {
+			color: var(--muted);
+			padding: 0 16px;
+			text-align: center;
+			font-size: 14px;
+		}
+
+		@media (max-width: 900px) {
+			body {
+				padding: 12px;
+			}
+
+			.layout {
+				flex-direction: column;
+				min-height: auto;
+			}
+
+			.left,
+			.right {
+				min-width: 0;
+			}
+
+			.preview-wrap {
+				min-height: 260px;
+			}
+		}
+	</style>
+</head>
+<body>
+	<div class="layout">
+		<section class="panel left">
+			<h1>输入 Base64 图片数据</h1>
+			<p class="hint">支持两种格式：<br />1. data:image/png;base64,...<br />2. 纯 Base64（默认按 PNG 处理）</p>
+			<div id="editor" class="editor" contenteditable="true" spellcheck="false" aria-label="输入图片base64"></div>
+			<div id="status" class="status">请在左侧输入图片 Base64 数据</div>
+		</section>
+
+		<section class="panel right">
+			<h1>图片预览</h1>
+			<div class="preview-wrap">
+				<img id="preview" alt="base64 preview" />
+				<div id="emptyTip" class="empty">输入后会在这里实时显示图片</div>
+			</div>
+		</section>
+	</div>
+
+	<script>
+		const editor = document.getElementById('editor');
+		const preview = document.getElementById('preview');
+		const status = document.getElementById('status');
+		const emptyTip = document.getElementById('emptyTip');
+
+		function normalizeInput(raw) {
+			const text = raw.trim().replaceAll('\u00a0', ' ').replaceAll(/\s+/g, '');
+			if (!text) {
+				return '';
+			}
+
+			if (/^data:image\/[a-zA-Z0-9.+-]+;base64,/.test(text)) {
+				return text;
+			}
+
+			if (/^[A-Za-z0-9+/=]+$/.test(text)) {
+				return `data:image/png;base64,${text}`;
+			}
+
+			return null;
+		}
+
+		function setStatus(message, isError) {
+			status.textContent = message;
+			status.classList.toggle('error', Boolean(isError));
+		}
+
+		function updatePreview() {
+			const normalized = normalizeInput(editor.innerText || '');
+
+			if (normalized === '') {
+				preview.style.display = 'none';
+				preview.removeAttribute('src');
+				emptyTip.style.display = 'block';
+				setStatus('请在左侧输入图片 Base64 数据', false);
+				return;
+			}
+
+			if (normalized === null) {
+				preview.style.display = 'none';
+				preview.removeAttribute('src');
+				emptyTip.style.display = 'block';
+				setStatus('格式不正确：请填写 data:image/...;base64, 或纯 Base64 字符串', true);
+				return;
+			}
+
+			preview.onload = () => {
+				preview.style.display = 'block';
+				emptyTip.style.display = 'none';
+				setStatus('图片已成功解析并显示', false);
+			};
+
+			preview.onerror = () => {
+				preview.style.display = 'none';
+				preview.removeAttribute('src');
+				emptyTip.style.display = 'block';
+				setStatus('解析失败：请确认 Base64 内容完整且为图片数据', true);
+			};
+
+			preview.src = normalized;
+		}
+
+		editor.addEventListener('input', updatePreview);
+		editor.addEventListener('paste', () => setTimeout(updatePreview, 0));
+	</script>
+</body>
+</html>
